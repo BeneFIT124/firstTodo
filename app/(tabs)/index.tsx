@@ -1,98 +1,183 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+import { createHomeStyles } from "@/assets/styles/home.styles";
+import EmptyState from "@/components/EmptyStates";
+import Header from "@/components/Header";
+import LoadingSpinner from "@/components/LoadingSpinner";
+import TodoInput from "@/components/TodoInput";
+import { api } from "@/convex/_generated/api";
+import { Doc, Id } from "@/convex/_generated/dataModel";
+import useTheme from "@/hooks/useTheme";
+import { Ionicons } from "@expo/vector-icons";
+import { useMutation, useQuery } from "convex/react";
+import { LinearGradient } from "expo-linear-gradient";
+import { useState } from "react";
+import { Alert, FlatList, StatusBar, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
-export default function HomeScreen() {
-  return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
+type Todo = Doc<"todos"> //создаем тип данных из чего у нас состоит одна привычка
+export default function Index() { // просто запуск основной функции для того что бы что то показать
+  const { colors } = useTheme(); // создаем переменную в которой хранятся цвета
+
+  const [editingId, setEditingId] = useState<Id<"todos"> | null>(null); // создаем пременную для хранения айди и функцию которая его получает 
+  const [editText, setEditText] = useState(""); // создаем пременную для хранения текста и функцию которая его получает
+
+  const homeStyles = createHomeStyles(colors); //создаем переменную стиля в зависимости от цветов
+
+  const todos = useQuery(api.todos.getTodos) // переменная хранит массив задач
+  const toggleTodo = useMutation(api.todos.toggleTodo)// переменная хранит функцию переключения туд в бекенде
+  const deleteTodo = useMutation(api.todos.deleteTodo)// переменная хранит функцию удаления туду с бекенда
+  const updateTodo = useMutation(api.todos.updateTodo)// переменная хранит функцию изменения туду в бекенде
+
+  const isLoading = todos == undefined// пременная булевая которая определяет являются ли туду неопределенными
+
+  if (isLoading) return <LoadingSpinner />// если переменная выше тру то показывается компонент закгрузки
+
+  const handleToggleTodo = async (id: Id<"todos">) => { // пременная которая хранит функцию чего?
+    try { // обычный трай для проверки на ошибки
+      await toggleTodo({ id })// переключает выполенение туду по айди
+    } catch (error) {// для трая нужен кетч ошибки
+      console.log("Error toggling todo", error);// вывод в консоль ошибки
+      Alert.alert("Error", "Failed to toggle todo")// вывод на экран пользователю ошбики
+    }
+  }
+
+  const handleDeleteTodo = async (id: Id<"todos">) => {// переменная которая хранит функцию удаления и принимает айдишник выбранной туду 
+    Alert.alert("Delete Todo", "Are you sure you want to delete this todo?", [// вывод на экран пользовтелю подтверждения удаления
+      { text: "Cancel", style: "cancel" },// кнопка отмены 
+      { text: "Delete", style: "destructive", onPress: () => deleteTodo({ id }) },// кнопка удаления с функцией по нажатию удалить туду с таким айди
+    ])
+  }
+
+  const handleEditTodo = (todo: Todo) => {// переменная которая принимает функцию выбора туду для изменения ну и соответсвенно принимает туду целиком
+    setEditText(todo.text)// берем текст для изменения
+    setEditingId(todo._id)// берем айди того что будем изменять
+
+  }
+
+  const handleSaveEdit = async () => {// переменная функции сохранения изменений
+    if (editingId) {// если айди имеется меняем че то если нету то нет
+      try {
+        await updateTodo({ id: editingId, text: editText.trim() })// выполняем функцию обновления туду с выбранным айди и текст тсавим новый без пробелов
+        setEditingId(null)// говорим что мы не меняем никакой туду по айди 
+        setEditText("")//обнуляем переменную текста для дальнейшей работы
+      } catch (error) {
+        console.log("Error updating todo",error);
+        Alert.alert("Error","Failed to update todo")
+      }
+    }
+  }
+
+  const handleCancelEdit = () => {// функция отмены изменения 
+    setEditingId(null)// говорим что мы не меняем никакой туду по айди 
+        setEditText("")//обнуляем переменную текста для дальнейшей работы
+  }
+
+  const renderTodoItem = ({ item }: { item: Todo }) => {//пременная фукнции обработки туду по структуре и типам
+    const isEditing = editingId === item._id// переменная хранит булево значение редактируется ли данная переменная
+    return (// возрвращаем вывод 
+      <View style={homeStyles.todoItemWrapper}>
+        <LinearGradient
+          colors={colors.gradients.surface}
+          style={homeStyles.todoItem}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+        >
+          <TouchableOpacity
+            style={homeStyles.checkbox}
+            activeOpacity={0.7}
+            onPress={() => handleToggleTodo(item._id)}
+          >
+            <LinearGradient
+              colors={item.isCompleted ? colors.gradients.success : colors.gradients.muted}//
+              style={[//
+                homeStyles.checkboxInner,//
+                { borderColor: item.isCompleted ? "transparent" : colors.border },//
+
+              ]}
+            >
+              {item.isCompleted && <Ionicons name="checkmark" size={18}//
+                color="fff" />}
+            </LinearGradient>
+          </TouchableOpacity>
+          {isEditing ? (//
+            <View style={homeStyles.editContainer}>
+              <TextInput
+                style={homeStyles.editInput}//
+                value={editText}//
+                onChangeText={setEditText}//
+                autoFocus//
+                multiline//
+                placeholder="Edit your todo..."//
+                placeholderTextColor={colors.textMuted}//
               />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+              <View style={homeStyles.editButtons}>
+                <TouchableOpacity onPress={handleSaveEdit} activeOpacity={0.8}>
+                  <LinearGradient colors= {colors.gradients.success} style= {homeStyles.editButton}>
+                    <Ionicons name="checkmark" size={16} color="#fff"/>
+                    <Text style={homeStyles.editButtonText}>Save</Text>
+                  </LinearGradient>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={handleCancelEdit} activeOpacity={0.8}>
+                  <LinearGradient colors= {colors.gradients.muted} style= {homeStyles.editButton}>
+                    <Ionicons name="close" size={16} color="#fff"/>
+                    <Text style={homeStyles.editButtonText}>Cancel</Text>
+                  </LinearGradient>
+                </TouchableOpacity>
+              </View>
+            </View>
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+          ): ( 
+            <View style={homeStyles.todoTextContainer}>
+            <Text
+              style={[
+                homeStyles.todoText,
+                item.isCompleted && { //
+                  textDecorationLine: "line-through",
+                  color: colors.textMuted,
+                  opacity: 0.6,
+                },
+              ]}
+            >
+              {item.text}
+            </Text>
+
+            <View style={homeStyles.todoActions}>
+              <TouchableOpacity onPress={() => handleEditTodo(item)} activeOpacity={0.8}>
+                <LinearGradient colors={colors.gradients.warning} style={homeStyles.actionButton}>
+                  <Ionicons name="pencil" size={14} color="#fff" />
+                </LinearGradient>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => handleDeleteTodo(item._id)} activeOpacity={0.8}>
+                <LinearGradient colors={colors.gradients.danger} style={homeStyles.actionButton}>
+                  <Ionicons name="trash" size={14} color="#fff" />
+                </LinearGradient>
+              </TouchableOpacity>
+            </View>
+          </View>
+          )}
+        </LinearGradient>
+      </View>
+    )
+  }
+
+  return (
+    <LinearGradient colors={colors.gradients.background} style={homeStyles.
+      container}>
+      <StatusBar barStyle={colors.statusBarStyle} />
+      <SafeAreaView style={homeStyles.safeArea}>
+        <Header />
+
+        <TodoInput />
+
+        <FlatList // не пон как работает он 
+          data={todos}
+          renderItem={renderTodoItem}
+          keyExtractor={(item) => item._id}
+          style={homeStyles.todoList}
+          contentContainerStyle={homeStyles.todoListContent}
+          ListEmptyComponent={<EmptyState />}
+        />
+      </SafeAreaView>
+    </LinearGradient>
   );
 }
-
-const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
-  },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
-  },
-});
